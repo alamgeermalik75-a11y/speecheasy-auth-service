@@ -67,6 +67,7 @@ def test_cross_field_sound_validation():
     p1 = ProfileCreateRequest(
         parent_name="Ahmad Ali",
         child_name="Zayd",
+        phone="03001234567",
         sound="k",
         alphabet_name="kaaf"
     )
@@ -76,7 +77,8 @@ def test_cross_field_sound_validation():
     # Both omitted -> valid
     p2 = ProfileCreateRequest(
         parent_name="Ahmad Ali",
-        child_name="Zayd"
+        child_name="Zayd",
+        phone="03001234567"
     )
     assert p2.sound is None
     assert p2.alphabet_name is None
@@ -86,6 +88,7 @@ def test_cross_field_sound_validation():
         ProfileCreateRequest(
             parent_name="Ahmad Ali",
             child_name="Zayd",
+        phone="03001234567",
             sound="k",
             alphabet_name=None
         )
@@ -95,6 +98,7 @@ def test_cross_field_sound_validation():
         ProfileCreateRequest(
             parent_name="Ahmad Ali",
             child_name="Zayd",
+        phone="03001234567",
             sound=None,
             alphabet_name="kaaf"
         )

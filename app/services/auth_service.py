@@ -737,3 +737,25 @@ class AuthService:
 
         logger.info(f"AUDIT: event=password_changed user_id={user_id} email={user.get('email')}")
         return MessageResponse(message="Password changed successfully.")
+
+    @classmethod
+    def delete_account(cls, user_id: str) -> MessageResponse:
+        """Permanently deletes a parent's login account (Google Play account
+        deletion): sign-in sessions, email tokens, the child profile kept here
+        and the user row. The practice data lives in the core backend and is
+        deleted there by DELETE /profiles/me, which the app calls first."""
+        sb = get_supabase()
+        # Children first, in case a live database lacks ON DELETE CASCADE.
+        for table, column in (
+            ("refresh_sessions", "user_id"),
+            ("auth_tokens", "user_id"),
+            ("focus_sound", "patient_uid"),
+            ("profiles", "patient_uid"),
+        ):
+            try:
+                sb.table(table).delete().eq(column, user_id).execute()
+            except Exception:
+                logger.exception("DELETE ACCOUNT | could not clear %s for %s", table, user_id)
+        sb.table("users").delete().eq("id", user_id).execute()
+        logger.info("DELETE ACCOUNT | user %s deleted", user_id)
+        return MessageResponse(message="Your account has been deleted.")
