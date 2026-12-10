@@ -31,7 +31,7 @@ def test_health_and_root():
 def test_password_validation():
     # Valid password
     req = PatientRegisterRequest(
-        email="parent@example.com",
+        email="parent.user@gmail.com",
         password="ValidPassword123",
         parent_name="John Doe"
     )
@@ -40,7 +40,7 @@ def test_password_validation():
     # Too short (< 8 chars)
     with pytest.raises(ValidationError):
         PatientRegisterRequest(
-            email="parent@example.com",
+            email="parent.user@gmail.com",
             password="Short1",
             parent_name="John Doe"
         )
@@ -48,7 +48,7 @@ def test_password_validation():
     # Missing number
     with pytest.raises(ValidationError):
         PatientRegisterRequest(
-            email="parent@example.com",
+            email="parent.user@gmail.com",
             password="NoNumberPassword",
             parent_name="John Doe"
         )
@@ -56,7 +56,7 @@ def test_password_validation():
     # Missing letter
     with pytest.raises(ValidationError):
         PatientRegisterRequest(
-            email="parent@example.com",
+            email="parent.user@gmail.com",
             password="1234567890",
             parent_name="John Doe"
         )

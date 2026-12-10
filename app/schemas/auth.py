@@ -1,6 +1,14 @@
-import re
 from typing import Optional, Dict, Any
 from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.core.field_rules import (
+    CHILD_NAME_MAX,
+    PARENT_NAME_MAX,
+    check_password,
+    clean_gmail,
+    clean_name,
+    clean_phone,
+)
 
 
 class PatientRegisterRequest(BaseModel):
@@ -10,34 +18,36 @@ class PatientRegisterRequest(BaseModel):
     child_name: Optional[str] = Field(None, min_length=2, description="Child's full name")
     phone: Optional[str] = Field(None, description="Contact phone number")
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def validate_gmail(cls, v: str) -> str:
+        # New accounts: Gmail only (login still accepts older addresses).
+        return clean_gmail(str(v or ""))
+
     @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters long.")
-        if not re.search(r"[A-Za-z]", v):
-            raise ValueError("Password must contain at least one letter.")
-        if not re.search(r"\d", v):
-            raise ValueError("Password must contain at least one number.")
-        return v
+        return check_password(v)
 
     @field_validator("parent_name")
     @classmethod
     def validate_parent_name(cls, v: str) -> str:
-        v_stripped = v.strip()
-        if len(v_stripped) < 2:
-            raise ValueError("parent_name must be at least 2 characters long after trimming.")
-        return v_stripped
+        return clean_name(v, "Parent's name", PARENT_NAME_MAX)
 
     @field_validator("child_name")
     @classmethod
     def validate_child_name(cls, v: Optional[str]) -> Optional[str]:
-        if v is not None:
-            v_stripped = v.strip()
-            if len(v_stripped) < 2:
-                raise ValueError("child_name must be at least 2 characters long.")
-            return v_stripped
-        return v
+        if v is None:
+            return v
+        return clean_name(v, "Child's name", CHILD_NAME_MAX)
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v: Optional[str]) -> Optional[str]:
+        # Optional: empty means "not given"; otherwise a valid mobile number.
+        if v is None or not v.strip():
+            return None
+        return clean_phone(v)
 
 
 class PatientRegisterResponse(BaseModel):
@@ -123,13 +133,7 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters long.")
-        if not re.search(r"[A-Za-z]", v):
-            raise ValueError("Password must contain at least one letter.")
-        if not re.search(r"\d", v):
-            raise ValueError("Password must contain at least one number.")
-        return v
+        return check_password(v)
 
 
 class UserResponse(BaseModel):
@@ -149,13 +153,7 @@ class SetPasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters long.")
-        if not re.search(r"[A-Za-z]", v):
-            raise ValueError("Password must contain at least one letter.")
-        if not re.search(r"\d", v):
-            raise ValueError("Password must contain at least one number.")
-        return v
+        return check_password(v)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -165,10 +163,4 @@ class ChangePasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters long.")
-        if not re.search(r"[A-Za-z]", v):
-            raise ValueError("Password must contain at least one letter.")
-        if not re.search(r"\d", v):
-            raise ValueError("Password must contain at least one number.")
-        return v
+        return check_password(v)
