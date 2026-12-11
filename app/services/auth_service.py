@@ -316,16 +316,17 @@ class AuthService:
                     user["auth_provider"] = auth_prov
 
         # CASE 1: USER DOES NOT EXIST (NEW GOOGLE USER)
+        # Google only issues the token for an email it has verified (checked in
+        # GoogleAuthService), so no extra email code is needed.
         if not user:
-            new_user_id = str(uuid.uuid4())
             new_user = {
-                "id": new_user_id,
+                "id": str(uuid.uuid4()),
                 "email": email,
                 "password_hash": None,
                 "role": "patient",
                 "auth_provider": "google",
                 "google_subject": google_sub,
-                "is_verified": False,
+                "is_verified": True,
                 "is_active": True,
             }
             insert_res = sb.table("users").insert(new_user).execute()
@@ -334,48 +335,7 @@ class AuthService:
                 raise AppException(500, "GOOGLE_AUTH_FAILED", "Failed to create user account.")
             user = insert_res.data[0]
             logger.info(f"AUDIT: event=google_registration user_id={user['id']} email={email}")
-
-            # Do not create placeholder profile; user completes profile via Create Profile screen
-            # Generate single-use verification token / OTP
-            raw_token = generate_otp_code(6)
-            token_hash = hash_token(raw_token)
-            expires_at = now + timedelta(hours=settings.EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS)
-
-            token_data = {
-                "id": str(uuid.uuid4()),
-                "user_id": user["id"],
-                "token_hash": token_hash,
-                "token_type": "email_verification",
-                "expires_at": expires_at.isoformat(),
-                "used_at": None,
-            }
-            sb.table("auth_tokens").insert(token_data).execute()
-
-            # Send OTP to verified Google email
-            await EmailService.send_verification_email(
-                to_email=email,
-                token=raw_token,
-                parent_name=name
-            )
-            logger.info(f"AUDIT: event=google_otp_sent user_id={user['id']} email={email}")
-
-            return GoogleAuthResponse(
-                access_token=None,
-                refresh_token=None,
-                token_type=None,
-                expires_in=None,
-                is_verified=False,
-                verification_required=True,
-                message="Account registered. A verification code has been sent to your Google email. Please verify to continue.",
-                email=email,
-                user=UserData(
-                    id=user["id"],
-                    email=user["email"],
-                    role=user["role"],
-                    is_verified=False,
-                    auth_provider=user["auth_provider"]
-                )
-            )
+            # Profile is completed later on the Create Profile screen.
 
         # CASE 2: USER ALREADY EXISTS
         # Guard against role mismatch (Therapist or Admin attempting patient login)
@@ -387,60 +347,19 @@ class AuthService:
             logger.warning(f"AUDIT: event=google_login_failed reason=account_inactive user_id={user['id']}")
             raise AppException(403, "ACCOUNT_INACTIVE", "Your account is deactivated. Please contact support.")
 
-        # Check is_verified
+        # Signing in with Google proves the person owns this email, so an
+        # account that was never verified becomes verified now (no code).
         if not user.get("is_verified"):
-            # Invalidate old unused verification tokens
-            sb.table("auth_tokens").update({"used_at": now.isoformat()}).eq("user_id", user["id"]).eq("token_type", "email_verification").is_("used_at", "null").execute()
-
-            # Generate new single-use verification token / OTP
-            raw_token = generate_otp_code(6)
-            token_hash = hash_token(raw_token)
-            expires_at = now + timedelta(hours=settings.EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS)
-
-            token_data = {
-                "id": str(uuid.uuid4()),
-                "user_id": user["id"],
-                "token_hash": token_hash,
-                "token_type": "email_verification",
-                "expires_at": expires_at.isoformat(),
-                "used_at": None,
-            }
-            sb.table("auth_tokens").insert(token_data).execute()
-
-            parent_name = "Parent"
-            try:
-                prof_res = sb.table("profiles").select("parent_name").eq("patient_uid", user["id"]).execute()
-                if prof_res.data and prof_res.data[0].get("parent_name"):
-                    parent_name = prof_res.data[0]["parent_name"]
-                elif name:
-                    parent_name = name
-            except Exception:
-                pass
-
-            await EmailService.send_verification_email(
-                to_email=user["email"],
-                token=raw_token,
-                parent_name=parent_name
-            )
-            logger.info(f"AUDIT: event=google_otp_sent user_id={user['id']} email={user['email']}")
-
-            return GoogleAuthResponse(
-                access_token=None,
-                refresh_token=None,
-                token_type=None,
-                expires_in=None,
-                is_verified=False,
-                verification_required=True,
-                message="Your account is not verified yet. A new verification code has been sent to your email.",
-                email=user["email"],
-                user=UserData(
-                    id=user["id"],
-                    email=user["email"],
-                    role=user["role"],
-                    is_verified=False,
-                    auth_provider=user.get("auth_provider", "google")
-                )
-            )
+            patch: Dict[str, Any] = {"is_verified": True}
+            if user.get("password_hash"):
+                # The unverified password may have been set by someone else
+                # who typed this email; drop it so only the email owner gets
+                # in. They can set a new password from the app.
+                patch["password_hash"] = None
+                patch["auth_provider"] = "google"
+            sb.table("users").update(patch).eq("id", user["id"]).execute()
+            user.update(patch)
+            logger.info(f"AUDIT: event=google_verified_email user_id={user['id']}")
 
         # User is verified: issue access & refresh tokens
 
