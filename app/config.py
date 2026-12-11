@@ -37,7 +37,7 @@ class Settings(BaseSettings):
 
     # URLs
     FRONTEND_URL: str = "speecheasy://app"
-    BACKEND_URL: str = "https://speecheasy-auth-service-production.up.railway.app"
+    BACKEND_URL: str = "https://speecheasy-auth-service.vercel.app"
 
     # CORS
     CORS_ORIGINS: Union[List[str], str] = ["*"]

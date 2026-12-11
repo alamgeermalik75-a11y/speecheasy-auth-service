@@ -8,6 +8,20 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+_LIVE_BACKEND_URL = "https://speecheasy-auth-service.vercel.app"
+
+
+def _public_base_url() -> str:
+    """Address used in email links. The old Railway server is shut down (404)
+    and localhost only works on a developer PC, so fall back to the live
+    Vercel server if either is still configured."""
+    url = (settings.BACKEND_URL or "").strip().rstrip("/")
+    lower = url.lower()
+    if not url or "railway.app" in lower or "localhost" in lower or "127.0.0.1" in lower:
+        return _LIVE_BACKEND_URL
+    return url
+
+
 class EmailService:
     @staticmethod
     def _is_smtp_configured() -> bool:
@@ -18,7 +32,7 @@ class EmailService:
         """
         Sends a 6-digit OTP code and direct verification link to the newly registered patient.
         """
-        verification_link = f"{settings.BACKEND_URL}/api/v1/auth/verify-email-link?token={token}"
+        verification_link = f"{_public_base_url()}/api/v1/auth/verify-email-link?token={token}"
         formatted_otp = token.strip()
 
         subject = "SpeechEasy — Your Verification Code: " + token.strip()
@@ -96,7 +110,7 @@ class EmailService:
         """
         Sends a 6-digit password reset OTP and direct reset link to the patient account.
         """
-        reset_link = f"{settings.BACKEND_URL}/api/v1/auth/reset-password-link?token={token}"
+        reset_link = f"{_public_base_url()}/api/v1/auth/reset-password-link?token={token}"
         formatted_otp = token.strip()
 
         subject = "SpeechEasy — Your Password Reset Code: " + token.strip()

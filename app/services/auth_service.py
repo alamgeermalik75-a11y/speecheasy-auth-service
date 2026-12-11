@@ -581,7 +581,14 @@ class AuthService:
         }
         sb.table("auth_tokens").insert(token_data).execute()
 
-        await EmailService.send_password_reset_email(clean_email, raw_otp)
+        sent = await EmailService.send_password_reset_email(clean_email, raw_otp)
+        if not sent:
+            # Don't tell the parent "code sent" when no email went out.
+            raise AppException(
+                status_code=503,
+                error_code="EMAIL_NOT_SENT",
+                message="We could not send the reset email right now. Please try again in a minute.",
+            )
 
         return MessageResponse(
             message="If an account exists with this email, a password reset link has been sent."
